@@ -1,0 +1,1178 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>日本市町村制覇マップ</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+  <style>
+    body {
+      margin: 0;
+      font-family: sans-serif;
+    }
+
+    h2 {
+      text-align: center;
+      margin: 12px;
+    }
+
+    #status {
+      text-align: center;
+      padding: 10px;
+      font-size: 15px;
+      background: #f3f6f3;
+    }
+
+    #gpsPanel {
+      text-align: center;
+      padding: 12px;
+      background: #ffffff;
+    }
+
+    button {
+      padding: 12px 24px;
+      margin: 4px;
+      font-size: 16px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    #startButton {
+      background: #269b48;
+      color: white;
+    }
+
+    #stopButton {
+      background: #777777;
+      color: white;
+    }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+
+    #gpsStatus {
+      font-size: 14px;
+      margin-top: 8px;
+      line-height: 1.6;
+    }
+
+    #map {
+      height: 72vh;
+      width: 100%;
+    }
+
+    /* スマホ向けレイアウト */
+@media (max-width: 600px) {
+
+    #gpsPanel {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+  }
+
+  #gpsPanel button {
+    flex: 1 1 40%;
+    max-width: 180px;
+    margin: 2px;
+  }
+
+  #gpsStatus {
+    flex-basis: 100%;
+  }
+
+  h2 {
+    font-size: 20px;
+    margin: 8px;
+  }
+
+  #status {
+    padding: 8px 4px;
+    font-size: 13px;
+  }
+
+  #gpsPanel {
+    padding: 8px 4px;
+  }
+
+  button {
+    padding: 10px 14px;
+    margin: 3px;
+    font-size: 14px;
+  }
+
+  #gpsStatus {
+    font-size: 13px;
+  }
+
+  #map {
+    height: 70vh;
+    width: 100%;
+  }
+
+  #map {
+   touch-action: pan-x pan-y;
+  }
+
+}
+  </style>
+</head>
+
+<body>
+
+<h2>日本市町村制覇マップ</h2>
+
+<div id="status">市町村データを読み込んでいます...</div>
+
+<div id="statisticsPanel" style="
+  padding:12px;
+  margin:5px 0;
+  background:#f0f5f0;
+  text-align:center;
+">
+  <b>全国制覇率</b>
+  <div id="visitedRate" style="font-size:24px; font-weight:bold; margin:5px;">
+    0%
+  </div>
+  <div id="visitedDetail" style="font-size:14px;">
+    0 / 0 地域
+  </div>
+</div>
+
+<div style="text-align:center; padding:8px;">
+  <button id="prefectureToggleButton">
+    ▼ 都道府県別の状況を表示
+  </button>
+</div>
+
+<div id="prefecturePanel" style="
+  display:none;
+  padding:8px;
+  background:#f5f5f5;
+">
+  <div id="prefectureList" style="
+    display:grid;
+    grid-template-columns:repeat(3, 1fr);
+    gap:6px;
+  ">
+  </div>
+</div>
+
+
+<!-- 訪問記録のバックアップ・復元 -->
+<div style="text-align:center; padding:10px;">
+  <button id="backupButton">
+    訪問記録をバックアップ
+  </button>
+<button id="resetButton">
+  全訪問記録をリセット
+</button>
+  <button id="restoreButton">
+    訪問記録を復元
+  </button>
+
+  <input
+    type="file"
+    id="restoreFile"
+    accept=".json,application/json"
+    style="display:none;"
+  >
+</div>
+
+
+<div id="historyPanel" style="text-align:center; padding:12px; background:#f5f5f5;">
+  <b>制覇の歴史</b><br><br>
+
+  <input type="date" id="historyDate">
+
+  <button id="showHistoryButton">この日の地図を見る</button>
+
+  <button id="showCurrentButton">現在の地図に戻す</button>
+
+  <div id="historyStatus" style="font-size:14px; margin-top:8px;">
+    現在の訪問状況を表示中
+  </div>
+</div>
+
+<div id="animationPanel" style="padding:12px; text-align:center; background:#eef3f8;">
+
+  <b>制覇の歴史を再生</b>
+
+  <div style="margin:12px;">
+    <button id="playHistoryButton">▶ 再生</button>
+    <button id="pauseHistoryButton" disabled>一時停止</button>
+  </div>
+
+  <input
+    type="range"
+    id="historySlider"
+    min="0"
+    max="0"
+    value="0"
+    step="1"
+    style="width:90%;"
+  >
+
+  <div id="animationDate" style="margin-top:8px;">
+    訪問履歴がありません
+  </div>
+
+  <div style="font-size:13px; margin-top:5px;">
+    古い訪問日から順番に再生します
+  </div>
+
+</div>
+
+<div id="gpsPanel">
+  <button id="startButton">記録開始</button>
+  <button id="stopButton" disabled>記録終了</button>
+  <button id="myLocationButton">現在地へ戻る</button>
+  <div id="gpsStatus">GPS記録は停止中です</div>
+</div>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@turf/turf@7/turf.min.js"></script>
+
+<script>
+
+// 地図を作成
+const map = L.map('map').setView([36.5, 137.5], 5);
+
+// 画面サイズが変わったときに地図を再調整
+window.addEventListener('resize', function() {
+  map.invalidateSize();
+});
+
+// 背景地図
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap contributors'
+}).addTo(map);
+
+// 保存データのキー
+const STORAGE_KEY = 'japanMapVisited';
+// 初回訪問日の保存キー
+const DATE_STORAGE_KEY = 'japanMapVisitDates';
+
+// 初回訪問日のデータ
+let visitDates = {};
+
+try {
+  const savedDates = localStorage.getItem(DATE_STORAGE_KEY);
+  if (savedDates) {
+    visitDates = JSON.parse(savedDates);
+  }
+} catch (error) {
+  console.error('訪問日の読み込みエラー:', error);
+}
+
+// 今日の日付を取得（日本のPCの現地日付）
+function getToday() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+
+  return year + '-' + month + '-' + day;
+}
+
+// 初回訪問日を保存
+function saveVisitDates() {
+  localStorage.setItem(
+    DATE_STORAGE_KEY,
+    JSON.stringify(visitDates)
+  );
+}
+
+// 訪問記録
+let visitedIds = new Set();
+
+try {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) {
+    visitedIds = new Set(JSON.parse(saved));
+  }
+} catch (error) {
+  console.error('保存データの読み込みエラー:', error);
+}
+
+// 地図の情報を管理
+let totalCount = 0;
+const featureLayers = new Map();
+let features = [];
+
+// GPSの状態
+let watchId = null;
+let wakeLock = null;
+let candidateId = null;
+let candidateCount = 0;
+// 過去の地図表示用の日付
+let historyDate = null;
+// アニメーション用の設定
+let historyTimeline = [];
+let animationIndex = 0;
+let animationTimer = null;
+// 現在位置の表示
+let currentMarker = null;
+let accuracyCircle = null;
+let currentLatLng = null;
+
+// 訪問記録を保存
+function saveVisited() {
+  localStorage.setItem(
+    STORAGE_KEY,
+    JSON.stringify([...visitedIds])
+  );
+}
+
+// 訪問数を表示
+function updateStatus() {
+
+  let count = 0;
+
+  for (const feature of features) {
+    const id = String(feature.id);
+
+    if (isVisitedAtDate(id)) {
+      count++;
+    }
+  }
+
+  document.getElementById('status').textContent =
+    '訪問済み：' + count + ' / ' + totalCount + ' 地域';
+
+  // 全国訪問率を計算
+  const rate = totalCount > 0
+    ? (count / totalCount * 100).toFixed(1)
+    : '0.0';
+
+  document.getElementById('visitedRate').textContent =
+    rate + '%';
+
+  document.getElementById('visitedDetail').textContent =
+    count + ' / ' + totalCount + ' 地域';
+
+  // 都道府県別の集計も更新
+  updatePrefectureStats();
+}
+
+
+// 都道府県別の訪問状況を集計
+function updatePrefectureStats() {
+
+  const prefectures = {};
+
+  for (const feature of features) {
+
+    const p = feature.properties || {};
+    const prefecture = p.prefecture;
+
+    if (!prefecture) continue;
+
+    if (!prefectures[prefecture]) {
+      prefectures[prefecture] = {
+        total: 0,
+        visited: 0
+      };
+    }
+
+    prefectures[prefecture].total++;
+
+    if (isVisitedAtDate(String(feature.id))) {
+      prefectures[prefecture].visited++;
+    }
+  }
+
+  const list = document.getElementById('prefectureList');
+  list.innerHTML = '';
+
+  const names = Object.keys(prefectures).sort((a, b) =>
+    a.localeCompare(b, 'ja')
+  );
+
+  for (const name of names) {
+
+    const data = prefectures[name];
+
+    const rate = data.total > 0
+      ? (data.visited / data.total * 100).toFixed(1)
+      : '0.0';
+
+    const item = document.createElement('div');
+
+    item.style.cssText =
+      'background:white; padding:8px; border-radius:5px; text-align:center;';
+
+    item.innerHTML =
+      '<b>' + name + '</b>' +
+      '<div style="font-size:18px; font-weight:bold; margin:4px 0;">' +
+      rate + '%</div>' +
+      '<div style="font-size:11px; color:#555;">' +
+      data.visited + ' / ' + data.total + '</div>';
+
+    list.appendChild(item);
+  }
+}
+
+// 指定日の訪問状態を判定
+function isVisitedAtDate(id) {
+
+  if (historyDate === null) {
+    return visitedIds.has(id);
+  }
+
+  const visitDate = visitDates[id];
+
+  return visitDate !== undefined &&
+         visitDate !== null &&
+         visitDate <= historyDate;
+}
+
+// 地域の色を変更
+function updateLayerColor(id) {
+
+  const layer = featureLayers.get(id);
+
+  if (!layer) return;
+
+  const isVisited = isVisitedAtDate(id);
+
+  layer.setStyle({
+    fillColor: isVisited ? '#159447' : '#e8f0e8',
+    fillOpacity: isVisited ? 0.75 : 0.5
+  });
+}
+
+// 訪問済みに登録
+function markVisited(id, name) {
+
+  if (visitedIds.has(id)) return;
+
+visitedIds.add(id);
+
+// 初回訪問日を記録
+if (!visitDates[id]) {
+  visitDates[id] = getToday();
+}
+
+saveVisited();
+saveVisitDates();
+  updateLayerColor(id);
+  updateStatus();
+
+  const layer = featureLayers.get(id);
+
+  if (layer) {
+    layer.bindPopup(
+  '<b>' + name + '</b><br>' +
+  'GPSで訪問済みに登録しました<br>' +
+  '初回訪問日：' + visitDates[id]
+).openPopup();
+  }
+
+  document.getElementById('gpsStatus').textContent =
+    '訪問登録しました：' + name;
+}
+
+// 地図データを読み込む
+fetch('./municipalities.geojson')
+
+.then(response => {
+  if (!response.ok) {
+    throw new Error('市町村データを読み込めませんでした');
+  }
+  return response.json();
+})
+
+.then(data => {
+
+  features = data.features;
+  totalCount = features.length;
+
+  const municipalities = L.geoJSON(data, {
+
+    style: function(feature) {
+
+      const id = String(feature.id);
+      const isVisited = visitedIds.has(id);
+
+      return {
+        color: '#555555',
+        weight: 0.3,
+        fillColor: isVisited ? '#36a852' : '#e8f0e8',
+        fillOpacity: isVisited ? 0.75 : 0.5
+      };
+    },
+
+    onEachFeature: function(feature, layer) {
+
+      const p = feature.properties || {};
+      const id = String(feature.id);
+      const name = p.displayName || p.municipality || '名称不明';
+
+      featureLayers.set(id, layer);
+
+      layer.bindTooltip(name);
+
+      // 手動クリックでも訪問状態を切り替え
+      
+layer.on('click', function() {
+
+  // 過去の日付を表示中、またはGPS記録中は手動変更禁止
+  if (historyDate !== null || watchId !== null) {
+    return;
+  }
+
+  // 現在の訪問状態を確認
+  const wasVisited = visitedIds.has(id);
+
+  // 操作内容に応じて確認メッセージを表示
+  const message = wasVisited
+    ? name + 'を未訪問に戻しますか？'
+    : name + 'を訪問済みにしますか？';
+
+  if (!confirm(message)) {
+    return;
+  }
+
+  // 訪問状態を変更
+  if (wasVisited) {
+    visitedIds.delete(id);
+    delete visitDates[id];
+
+  } else {
+    visitedIds.add(id);
+
+    if (!visitDates[id]) {
+      visitDates[id] = getToday();
+    }
+  }
+
+  // 保存と画面更新
+  saveVisited();
+  saveVisitDates();
+  updateLayerColor(id);
+  updateStatus();
+
+  // ポップアップ表示
+  const status = visitedIds.has(id) ? '訪問済み' : '未訪問';
+
+  const dateText = visitDates[id]
+    ? visitDates[id]
+    : '記録なし';
+
+  layer.bindPopup(
+    '<b>' + name + '</b><br>' +
+    '状態：' + status + '<br>' +
+    '初回訪問日：' + dateText
+  ).openPopup();
+
+});
+
+
+    }
+
+  }).addTo(map);
+
+  map.fitBounds(municipalities.getBounds());
+
+  // 都道府県境界を読み込んで重ねる
+  fetch('./prefectures.geojson')
+    .then(response => {
+      if (!response.ok) {
+        throw new Error('都道府県データを読み込めませんでした');
+      }
+      return response.json();
+    })
+    .then(prefectureData => {
+
+      L.geoJSON(prefectureData, {
+        style: function() {
+          return {
+            color: '#333333',
+            weight: 1,
+            fill: false,
+            interactive: false
+          };
+        }
+      }).addTo(map);
+
+    })
+    .catch(error => {
+      console.error('県境データのエラー:', error);
+    });
+  updateStatus();
+
+})
+
+.catch(error => {
+  document.getElementById('status').textContent =
+    'エラー：' + error.message;
+
+  console.error(error);
+});
+
+// 画面のスリープを防止
+async function requestWakeLock() {
+  try {
+    if ('wakeLock' in navigator) {
+      wakeLock = await navigator.wakeLock.request('screen');
+
+      wakeLock.addEventListener('release', function() {
+        wakeLock = null;
+      });
+
+      console.log('画面スリープ防止を開始しました');
+    } else {
+      console.log('このブラウザはWake Lockに対応していません');
+    }
+  } catch (error) {
+    console.log('画面スリープ防止を開始できませんでした:', error);
+  }
+}
+
+// 画面のスリープ防止を解除
+async function releaseWakeLock() {
+  if (wakeLock !== null) {
+    await wakeLock.release();
+    wakeLock = null;
+    console.log('画面スリープ防止を解除しました');
+  }
+}
+
+// GPSの測位結果を処理
+function processPosition(position) {
+
+  const latitude = position.coords.latitude;
+  const longitude = position.coords.longitude;
+  const accuracy = position.coords.accuracy;
+    // 現在位置を地図に表示
+  currentLatLng = [latitude, longitude];
+
+  if (currentMarker === null) {
+
+    // 青い現在地マーカー
+    currentMarker = L.circleMarker(currentLatLng, {
+      radius: 9,
+      color: '#ffffff',
+      weight: 3,
+      fillColor: '#1685ff',
+      fillOpacity: 1
+    }).addTo(map);
+
+    // GPS誤差範囲
+    accuracyCircle = L.circle(currentLatLng, {
+      radius: accuracy,
+      color: '#1685ff',
+      weight: 1,
+      fillColor: '#1685ff',
+      fillOpacity: 0.12
+    }).addTo(map);
+
+  } else {
+
+    // マーカーの位置を更新
+    currentMarker.setLatLng(currentLatLng);
+
+    // GPS誤差範囲を更新
+    accuracyCircle.setLatLng(currentLatLng);
+    accuracyCircle.setRadius(accuracy);
+
+  }
+
+  // 地図の中心を現在地に合わせる
+  map.panTo(currentLatLng, { animate: false });
+
+  document.getElementById('gpsStatus').textContent =
+    '現在地：' + latitude.toFixed(5) + ', ' +
+    longitude.toFixed(5) +
+    ' ／ GPS精度：約' + Math.round(accuracy) + 'm';
+
+  // GPS精度が悪い場合は登録しない
+  if (accuracy > 100) {
+    candidateId = null;
+    candidateCount = 0;
+
+    document.getElementById('gpsStatus').textContent +=
+      '\nGPS精度が低いため、判定を待っています';
+
+    return;
+  }
+
+  // 現在地をGeoJSON上で判定
+  const point = turf.point([longitude, latitude]);
+
+  let foundFeature = null;
+
+  for (const feature of features) {
+    if (turf.booleanPointInPolygon(point, feature)) {
+      foundFeature = feature;
+      break;
+    }
+  }
+
+  // 地域が見つからない場合
+  if (!foundFeature) {
+    candidateId = null;
+    candidateCount = 0;
+
+    document.getElementById('gpsStatus').textContent +=
+      '\n市町村・行政区を判定できませんでした';
+
+    return;
+  }
+
+  const id = String(foundFeature.id);
+  const p = foundFeature.properties || {};
+  const name = p.displayName || p.municipality || '名称不明';
+
+  // すでに訪問済みの場合
+  if (visitedIds.has(id)) {
+    candidateId = id;
+    candidateCount = 0;
+
+    document.getElementById('gpsStatus').textContent =
+      '現在地：' + name + '（訪問済み）';
+
+    return;
+  }
+
+  // 同じ地域が連続して検出されたか確認
+  if (candidateId === id) {
+    candidateCount++;
+  } else {
+    candidateId = id;
+    candidateCount = 1;
+  }
+
+  document.getElementById('gpsStatus').textContent =
+    '現在地：' + name +
+    '\n訪問確認中：' + candidateCount + ' / 2 回';
+
+  // 2回連続で確認できたら訪問登録
+  if (candidateCount >= 2) {
+    markVisited(id, name);
+    candidateCount = 0;
+  }
+
+}
+
+// 現在地へ戻る
+document.getElementById('myLocationButton').addEventListener('click', function() {
+
+  if (currentLatLng === null) {
+    alert('まだ現在地を取得していません');
+    return;
+  }
+
+  map.setView(currentLatLng, 15);
+
+});
+// 記録開始
+document.getElementById('startButton').addEventListener('click', function() {
+
+  if (!navigator.geolocation) {
+    document.getElementById('gpsStatus').textContent =
+      'このブラウザはGPSに対応していません';
+    return;
+  }
+
+  if (watchId !== null) return;
+
+  document.getElementById('gpsStatus').textContent =
+    'GPS測位を開始しています...';
+
+  watchId = navigator.geolocation.watchPosition(
+    processPosition,
+
+    function(error) {
+      document.getElementById('gpsStatus').textContent =
+        'GPSエラー：' + error.message;
+    },
+
+    {
+      enableHighAccuracy: true,
+      maximumAge: 0,
+      timeout: 15000
+    }
+  );
+
+requestWakeLock();
+
+  candidateId = null;
+  candidateCount = 0;
+
+  document.getElementById('startButton').disabled = true;
+  document.getElementById('stopButton').disabled = false;
+
+});
+
+// 記録終了
+document.getElementById('stopButton').addEventListener('click', function() {
+
+  if (watchId !== null) {
+    navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+  }
+
+releaseWakeLock();
+
+  candidateId = null;
+  candidateCount = 0;
+
+  document.getElementById('startButton').disabled = false;
+  document.getElementById('stopButton').disabled = true;
+
+  document.getElementById('gpsStatus').textContent =
+    'GPS記録は停止中です';
+
+});
+// 指定日の地図を見る
+document.getElementById('showHistoryButton')
+.addEventListener('click', function() {
+  stopHistoryAnimation();
+
+  const selectedDate =
+    document.getElementById('historyDate').value;
+
+  if (!selectedDate) {
+    alert('日付を選択してください');
+    return;
+  }
+
+  historyDate = selectedDate;
+
+  // 全地域の色を更新
+  for (const feature of features) {
+    updateLayerColor(String(feature.id));
+  }
+
+  updateStatus();
+
+  document.getElementById('historyStatus').textContent =
+    selectedDate + ' までの訪問状況を表示中';
+
+});
+
+// 現在の地図に戻す
+document.getElementById('showCurrentButton')
+.addEventListener('click', function() {
+  stopHistoryAnimation();
+
+  historyDate = null;
+
+  // 全地域の色を更新
+  for (const feature of features) {
+    updateLayerColor(String(feature.id));
+  }
+
+  updateStatus();
+
+  document.getElementById('historyStatus').textContent =
+    '現在の訪問状況を表示中';
+
+});
+
+// 日付一覧を作成
+function createHistoryTimeline() {
+
+  historyTimeline = [...new Set(
+    Object.values(visitDates).filter(date =>
+      typeof date === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(date)
+    )
+  )].sort();
+
+  const slider = document.getElementById('historySlider');
+
+  slider.min = 0;
+  slider.max = Math.max(0, historyTimeline.length - 1);
+  slider.value = 0;
+
+  if (historyTimeline.length === 0) {
+    document.getElementById('animationDate').textContent =
+      '訪問履歴がありません';
+    return;
+  }
+
+  animationIndex = 0;
+  showTimelineDate();
+}
+
+// 指定した履歴の日付を表示
+function showTimelineDate() {
+
+  if (historyTimeline.length === 0) return;
+
+  const date = historyTimeline[animationIndex];
+
+  historyDate = date;
+
+  // 日付選択欄にも反映
+  document.getElementById('historyDate').value = date;
+
+  // 地図の色を更新
+  for (const feature of features) {
+    updateLayerColor(String(feature.id));
+  }
+
+  updateStatus();
+
+  document.getElementById('historyStatus').textContent =
+    date + ' の訪問状況を表示中';
+
+  document.getElementById('animationDate').textContent =
+    date + ' ／ ' +
+    document.getElementById('status').textContent;
+
+  document.getElementById('historySlider').value =
+    animationIndex;
+}
+
+// 再生を停止
+function stopHistoryAnimation() {
+
+  if (animationTimer !== null) {
+    clearInterval(animationTimer);
+    animationTimer = null;
+  }
+
+  document.getElementById('playHistoryButton').disabled = false;
+  document.getElementById('pauseHistoryButton').disabled = true;
+}
+
+// 再生開始
+document.getElementById('playHistoryButton')
+.addEventListener('click', function() {
+
+  if (historyTimeline.length === 0) {
+    createHistoryTimeline();
+  }
+
+  if (historyTimeline.length === 0) {
+    alert('訪問履歴がありません');
+    return;
+  }
+
+  if (animationTimer !== null) return;
+
+  // 最後まで再生済みなら最初から
+  if (animationIndex >= historyTimeline.length - 1) {
+    animationIndex = 0;
+    showTimelineDate();
+  }
+
+  document.getElementById('playHistoryButton').disabled = true;
+  document.getElementById('pauseHistoryButton').disabled = false;
+
+  animationTimer = setInterval(function() {
+
+    animationIndex++;
+
+    showTimelineDate();
+
+    // 最後まで再生したら停止
+    if (animationIndex >= historyTimeline.length - 1) {
+      stopHistoryAnimation();
+    }
+
+  }, 1000);
+
+});
+
+// 一時停止
+document.getElementById('pauseHistoryButton')
+.addEventListener('click', function() {
+  stopHistoryAnimation();
+});
+
+// スライダーで手動操作
+document.getElementById('historySlider')
+.addEventListener('input', function() {
+
+  stopHistoryAnimation();
+
+  if (historyTimeline.length === 0) return;
+
+  animationIndex = Number(this.value);
+
+  showTimelineDate();
+
+});
+
+// 履歴一覧を初期化
+createHistoryTimeline();
+// 都道府県別一覧の開閉
+document.getElementById('prefectureToggleButton')
+  .addEventListener('click', function() {
+
+    const panel = document.getElementById('prefecturePanel');
+
+    if (panel.style.display === 'none') {
+      panel.style.display = 'block';
+      this.textContent = '▲ 都道府県別の状況を閉じる';
+    } else {
+      panel.style.display = 'none';
+      this.textContent = '▼ 都道府県別の状況を表示';
+    }
+
+  });
+
+// アプリが画面に戻ったとき、スリープ防止を再取得
+document.addEventListener('visibilitychange', function() {
+  if (document.visibilityState === 'visible' && watchId !== null) {
+    requestWakeLock();
+  }
+});
+
+
+// 訪問記録をバックアップ
+document.getElementById('backupButton').addEventListener('click', function() {
+
+  // 保存データをまとめる
+  const backupData = {
+    version: 1,
+    createdAt: getToday(),
+    visitedIds: [...visitedIds],
+    visitDates: visitDates
+  };
+
+  // JSON形式に変換
+  const json = JSON.stringify(backupData, null, 2);
+
+  // ダウンロード用ファイルを作成
+  const blob = new Blob([json], {
+    type: 'application/json'
+  });
+
+  const url = URL.createObjectURL(blob);
+
+  // ダウンロードを実行
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'JapanMap_backup_' + getToday() + '.json';
+  link.click();
+
+  // 一時データを解放
+  URL.revokeObjectURL(url);
+
+  alert('訪問記録をバックアップしました');
+
+});
+
+
+// 訪問記録を復元
+document.getElementById('restoreButton').addEventListener('click', function() {
+  document.getElementById('restoreFile').click();
+});
+
+document.getElementById('restoreFile').addEventListener('change', function(event) {
+
+  const file = event.target.files[0];
+
+  if (!file) {
+    return;
+  }
+
+  const reader = new FileReader();
+
+  reader.onload = function() {
+
+    try {
+      const backupData = JSON.parse(reader.result);
+
+      // バックアップデータの形式を確認
+      if (
+        backupData.version !== 1 ||
+        !Array.isArray(backupData.visitedIds) ||
+        typeof backupData.visitDates !== 'object' ||
+        backupData.visitDates === null ||
+        Array.isArray(backupData.visitDates)
+      ) {
+        alert('バックアップファイルの形式が正しくありません');
+        return;
+      }
+
+      // 復元前に確認
+      if (!confirm('現在の訪問記録をバックアップの内容で上書きしますか？')) {
+        return;
+      }
+
+      // 訪問記録を復元
+      visitedIds = new Set(backupData.visitedIds);
+      visitDates = backupData.visitDates;
+
+      // 保存
+      saveVisited();
+      saveVisitDates();
+
+      // 地図と統計を更新
+      for (const feature of features) {
+        updateLayerColor(String(feature.id));
+      }
+
+      updateStatus();
+
+      alert('訪問記録を復元しました');
+
+    } catch (error) {
+      alert('バックアップファイルを読み込めませんでした');
+      console.error(error);
+    }
+  };
+
+  reader.readAsText(file);
+
+  // 同じファイルを再度選択できるようにする
+  event.target.value = '';
+
+});
+
+
+// 全訪問記録をリセット
+document.getElementById('resetButton').addEventListener('click', function() {
+
+  // GPS記録中はリセット禁止
+  if (watchId !== null) {
+    alert('GPS記録を停止してからリセットしてください');
+    return;
+  }
+
+  // リセット前の確認
+  if (!confirm('すべての訪問記録を削除しますか？\nこの操作は元に戻せません。')) {
+    return;
+  }
+
+  // 訪問記録を初期化
+  visitedIds.clear();
+  visitDates = {};
+
+  // 保存データも更新
+  saveVisited();
+  saveVisitDates();
+
+  // 地図の色をすべて更新
+  for (const feature of features) {
+    updateLayerColor(String(feature.id));
+  }
+
+  // 全国制覇率・都道府県別統計を更新
+  updateStatus();
+
+  alert('すべての訪問記録をリセットしました');
+
+});
+
+
+</script>
+
+</body>
+</html>
