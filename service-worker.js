@@ -1,4 +1,4 @@
-const CACHE_NAME = 'japanmap-v2';
+const CACHE_NAME = 'japanmap-v3';
 
 const FILES_TO_CACHE = [
   './',
