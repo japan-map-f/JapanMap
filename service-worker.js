@@ -1,4 +1,4 @@
-const CACHE_NAME = 'japanmap-v1';
+const CACHE_NAME = 'japanmap-v2';
 
 const FILES_TO_CACHE = [
   './',
@@ -60,4 +60,4 @@ self.addEventListener('fetch', event => {
       });
     })
   );
-});
+});hozonnsita
